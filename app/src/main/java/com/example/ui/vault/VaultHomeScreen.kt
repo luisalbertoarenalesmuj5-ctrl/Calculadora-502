@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -87,6 +88,7 @@ fun VaultHomeScreen(
     securityPrefs: com.example.security.SecurityPrefsManager,
     biometricEnabled: Boolean,
     onOpenPersonalizationSecurity: (Long?) -> Unit,
+    onOpenHideAppsGuide: (Int) -> Unit,
     onOpenSettings: () -> Unit,
     onLockAndExit: () -> Unit
 ) {
@@ -205,6 +207,16 @@ fun VaultHomeScreen(
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { onOpenHideAppsGuide(0) },
+                                        modifier = Modifier.testTag("vault_hide_apps_guide_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Default.MenuBook,
+                                            contentDescription = "Gestor y guía de aplicaciones privadas",
+                                            tint = brand.secondary
+                                        )
+                                    }
                                     IconButton(
                                         onClick = { onOpenPersonalizationSecurity(null) },
                                         modifier = Modifier.testTag("vault_personalization_security_button")

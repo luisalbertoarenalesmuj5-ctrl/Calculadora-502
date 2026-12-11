@@ -63,6 +63,7 @@ import com.example.ui.vault.VaultAuthScreen
 import com.example.ui.vault.VaultHomeScreen
 import com.example.ui.vault.VaultSettingsScreen
 import com.example.ui.vault.VaultViewModel
+import com.example.hideappsguide.HideAppsGuideHostScreen
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
@@ -81,6 +82,11 @@ object RouteVaultSettings
 @Serializable
 data class RoutePersonalizationSecurity(
     val initialAppId: Long = -1L
+)
+
+@Serializable
+data class RouteHideAppsGuide(
+    val initialTab: Int = 0
 )
 
 class MainActivity : FragmentActivity() {
@@ -276,6 +282,9 @@ class MainActivity : FragmentActivity() {
                                         )
                                     )
                                 },
+                                onOpenHideAppsGuide = { initialTab ->
+                                    navController.navigate(RouteHideAppsGuide(initialTab = initialTab))
+                                },
                                 onOpenSettings = {
                                     navController.navigate(RouteVaultSettings)
                                 },
@@ -305,6 +314,22 @@ class MainActivity : FragmentActivity() {
                                 securityPrefs = securityPrefs,
                                 userPrefs = userPrefs,
                                 initialAppId = args.initialAppId,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<RouteHideAppsGuide> { backStackEntry ->
+                            val args = backStackEntry.toRoute<RouteHideAppsGuide>()
+                            HideAppsGuideHostScreen(
+                                viewModel = vaultViewModel,
+                                securityPrefs = securityPrefs,
+                                userPrefs = userPrefs,
+                                initialTab = args.initialTab,
+                                onCustomizeApp = { app ->
+                                    navController.navigate(
+                                        RoutePersonalizationSecurity(initialAppId = app.id)
+                                    )
+                                },
                                 onBack = { navController.popBackStack() }
                             )
                         }

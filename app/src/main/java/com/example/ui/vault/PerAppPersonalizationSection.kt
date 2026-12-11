@@ -893,6 +893,34 @@ fun PerAppPersonalizationSection(
                                 ) {
                                     Text("1. Permitir Acceso de uso", color = Color.White)
                                 }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    Surface(
+                                        color = AppColors.WarningAmber.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(0.8.dp, AppColors.WarningAmber.copy(alpha = 0.45f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "¿El botón sale gris ('configuración restringida')? Abre Info de la app → toca los 3 puntos (⋮) arriba a la derecha → \"Permitir ajustes restringidos\" y vuelve aquí.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color(0xFFFDE68A)
+                                            )
+                                            OutlinedButton(
+                                                onClick = { AppLockerHelper.openAppDetailsSettings(context) },
+                                                border = BorderStroke(1.dp, AppColors.WarningAmber),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("btn_open_app_info_restricted")
+                                            ) {
+                                                Text("Desbloquear en Info de la app (⋮)", color = Color(0xFFFDE68A))
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
                                 Text(
                                     text = "✓ 1. Acceso de uso concedido",

@@ -205,4 +205,29 @@ class ExampleRobolectricTest {
     state.clearAllUnlockedExcept("com.android.launcher3")
     assertFalse(state.isPackageUnlocked(whatsapp))
   }
+
+  @Test
+  fun `hide_apps_guide module exposes required identifiers, 5 steps, and real compatibility snapshot`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val snapshot = com.example.hideappsguide.DeviceCompatibilitySnapshot.collect(
+      context = context,
+      appHideManager = AppHideManager(context),
+      biometricSupported = false
+    )
+    assertTrue(snapshot.isAndroid10OrHigher)
+    assertTrue(snapshot.isAndroid14OrHigher)
+    assertFalse(snapshot.report.canHideInstalledAppsFromCalculator)
+
+    val steps = com.example.hideappsguide.HideAppsGuideContent.buildGuideSteps(snapshot)
+    assertEquals(5, steps.size)
+    assertEquals(1, steps.first().stepNumber)
+    assertEquals(5, steps.last().stepNumber)
+
+    assertEquals("hide_apps_guide", com.example.hideappsguide.HideAppsGuideIds.SCREEN_GUIDE)
+    assertEquals("hide_apps_guide_header", com.example.hideappsguide.HideAppsGuideIds.HEADER)
+    assertEquals("hide_apps_dialog_how_to_hide", com.example.hideappsguide.HideAppsGuideIds.DIALOG_HOW_TO_HIDE)
+    assertEquals("hide_apps_how_it_works", com.example.hideappsguide.HideAppsGuideIds.HOW_IT_WORKS)
+    assertEquals("hide_apps_add_hidden", com.example.hideappsguide.HideAppsGuideIds.ADD_HIDDEN)
+    assertEquals("hide_apps_hide_success", com.example.hideappsguide.HideAppsGuideIds.HIDE_SUCCESS)
+  }
 }

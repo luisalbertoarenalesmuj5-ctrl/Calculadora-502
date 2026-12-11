@@ -7,4 +7,10 @@
     <string name="alias_label_tools">Herramientas</string>
     <string name="device_admin_label">Administrador de privacidad Calculator</string>
     <string name="device_admin_description">Permite ocultar y restaurar aplicaciones privadas cuando el modo Propietario de Dispositivo está habilitado.</string>
+    <string name="hide_apps_guide">hide_apps_guide</string>
+    <string name="hide_apps_guide_header">Aplicaciones privadas</string>
+    <string name="hide_apps_dialog_how_to_hide">Cómo ocultar o proteger aplicaciones</string>
+    <string name="hide_apps_how_it_works">Cómo funciona el espacio protegido</string>
+    <string name="hide_apps_add_hidden">Agregar aplicación</string>
+    <string name="hide_apps_hide_success">Aplicación protegida correctamente en tu espacio privado</string>
 </resources>

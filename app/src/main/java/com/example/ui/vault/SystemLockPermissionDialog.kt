@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
@@ -115,7 +118,13 @@ fun SystemLockPermissionDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = if (allRequiredGranted) {
                         "Listo. A partir de ahora Android pedirá tu contraseña cuando abras $targetLabel desde la pantalla principal o el cajón de apps."
@@ -133,7 +142,15 @@ fun SystemLockPermissionDialog(
                     granted = hasUsageAccess,
                     buttonText = "Autorizar Acceso de uso",
                     tag = "wizard_btn_usage_access",
-                    onGrant = { AppLockerHelper.openUsageAccessSettings(context) }
+                    onGrant = { AppLockerHelper.openUsageAccessSettings(context) },
+                    restrictedHelpText = if (!hasUsageAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        "¿El interruptor aparece gris ('configuración restringida')? Toca el botón de abajo, abre los 3 puntos (⋮) arriba a la derecha → \"Permitir ajustes restringidos\", y vuelve aquí."
+                    } else {
+                        null
+                    },
+                    restrictedButtonText = "Desbloquear en Info de la app (⋮)",
+                    restrictedTag = "wizard_btn_app_info_restricted",
+                    onRestrictedAction = { AppLockerHelper.openAppDetailsSettings(context) }
                 )
 
                 PermissionStepCard(
@@ -214,7 +231,11 @@ private fun PermissionStepCard(
     granted: Boolean,
     buttonText: String,
     tag: String,
-    onGrant: () -> Unit
+    onGrant: () -> Unit,
+    restrictedHelpText: String? = null,
+    restrictedButtonText: String? = null,
+    restrictedTag: String? = null,
+    onRestrictedAction: (() -> Unit)? = null
 ) {
     Surface(
         color = if (granted) AppColors.SuccessGreen.copy(alpha = 0.12f) else Color(0xFF1A162B),
@@ -261,6 +282,35 @@ private fun PermissionStepCard(
                         .testTag(tag)
                 ) {
                     Text(buttonText, color = Color.White)
+                }
+
+                if (!restrictedHelpText.isNullOrBlank() && onRestrictedAction != null && !restrictedButtonText.isNullOrBlank()) {
+                    Surface(
+                        color = AppColors.WarningAmber.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.8.dp, AppColors.WarningAmber.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Text(
+                                text = restrictedHelpText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFDE68A)
+                            )
+                            OutlinedButton(
+                                onClick = onRestrictedAction,
+                                border = BorderStroke(1.dp, AppColors.WarningAmber),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .let { mod -> if (restrictedTag != null) mod.testTag(restrictedTag) else mod }
+                            ) {
+                                Text(restrictedButtonText, color = Color(0xFFFDE68A))
+                            }
+                        }
+                    }
                 }
             }
         }
