@@ -2,7 +2,10 @@ package com.example
 
 import com.example.domain.CalcEvalResult
 import com.example.domain.ScientificCalculatorEngine
+import com.example.security.AppHideManager
+import com.example.security.AppProtectionStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,5 +43,67 @@ class ExampleUnitTest {
     fun divisionByZero_returnsError() {
         val result = ScientificCalculatorEngine.evaluate("10÷0", true)
         assertTrue(result is CalcEvalResult.Error)
+    }
+
+    @Test
+    fun appProtectionStatus_neverReportsProtegidaWhenVisibleInLauncher() {
+        val stillVisibleResult = AppHideManager.evaluateProtectionStatus(
+            isWebApp = false,
+            isOwnPackage = false,
+            isInstalled = true,
+            isVisibleInLauncher = true,
+            isHiddenByDpm = true,
+            canHideSystemApps = true,
+            shouldHideInSystem = true
+        )
+        assertNotEquals(AppProtectionStatus.PROTEGIDA, stillVisibleResult.status)
+        assertEquals(AppProtectionStatus.NO_OCULTA, stillVisibleResult.status)
+    }
+
+    @Test
+    fun appProtectionStatus_coversAllFourStatesAccurately() {
+        val webAppResult = AppHideManager.evaluateProtectionStatus(
+            isWebApp = true,
+            isOwnPackage = false,
+            isInstalled = false,
+            isVisibleInLauncher = false,
+            isHiddenByDpm = false,
+            canHideSystemApps = false,
+            shouldHideInSystem = false
+        )
+        assertEquals(AppProtectionStatus.PROTEGIDA, webAppResult.status)
+
+        val dpmHiddenResult = AppHideManager.evaluateProtectionStatus(
+            isWebApp = false,
+            isOwnPackage = false,
+            isInstalled = true,
+            isVisibleInLauncher = false,
+            isHiddenByDpm = true,
+            canHideSystemApps = true,
+            shouldHideInSystem = true
+        )
+        assertEquals(AppProtectionStatus.PROTEGIDA, dpmHiddenResult.status)
+
+        val vaultOnlyResult = AppHideManager.evaluateProtectionStatus(
+            isWebApp = false,
+            isOwnPackage = false,
+            isInstalled = true,
+            isVisibleInLauncher = true,
+            isHiddenByDpm = false,
+            canHideSystemApps = false,
+            shouldHideInSystem = false
+        )
+        assertEquals(AppProtectionStatus.AGREGADA, vaultOnlyResult.status)
+
+        val unsupportedResult = AppHideManager.evaluateProtectionStatus(
+            isWebApp = false,
+            isOwnPackage = false,
+            isInstalled = true,
+            isVisibleInLauncher = true,
+            isHiddenByDpm = false,
+            canHideSystemApps = false,
+            shouldHideInSystem = true
+        )
+        assertEquals(AppProtectionStatus.NO_COMPATIBLE, unsupportedResult.status)
     }
 }

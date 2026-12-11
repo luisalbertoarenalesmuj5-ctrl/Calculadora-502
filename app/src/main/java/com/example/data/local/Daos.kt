@@ -102,6 +102,12 @@ interface PrivateAppDao {
     @Query("UPDATE private_apps SET shouldHideInSystem = :shouldHide WHERE id = :id")
     suspend fun updateHiddenFlag(id: Long, shouldHide: Boolean)
 
+    @Query("UPDATE private_apps SET lastVerifiedStatus = :status, lastVerifiedAt = :checkedAt WHERE id = :id")
+    suspend fun updateVerificationStatus(id: Long, status: String, checkedAt: Long)
+
+    @Query("UPDATE private_apps SET shouldHideInSystem = :shouldHide, lastVerifiedStatus = :status, lastVerifiedAt = :checkedAt WHERE id = :id")
+    suspend fun updateHideIntentAndStatus(id: Long, shouldHide: Boolean, status: String, checkedAt: Long)
+
     @Query("UPDATE private_apps SET folderId = NULL WHERE folderId = :folderId")
     suspend fun clearFolderReference(folderId: Long)
 

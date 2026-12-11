@@ -61,5 +61,7 @@ data class PrivateAppEntity(
     val isWebApp: Boolean = false,
     val webUrl: String = "",
     val shouldHideInSystem: Boolean = true,
+    val lastVerifiedStatus: String = "AGREGADA",
+    val lastVerifiedAt: Long = 0L,
     val createdAt: Long = System.currentTimeMillis()
 )

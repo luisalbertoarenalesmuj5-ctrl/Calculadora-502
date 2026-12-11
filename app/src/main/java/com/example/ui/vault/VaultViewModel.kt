@@ -20,8 +20,10 @@ import com.example.data.repository.DecryptedNote
 import com.example.data.repository.InstalledAppInfo
 import com.example.data.repository.StorageStats
 import com.example.data.repository.VaultRepository
+import com.example.security.AppProtectionStatus
+import com.example.security.AppVerificationResult
+import com.example.security.DevicePrivacyReport
 import com.example.security.HideOperationStatus
-import com.example.security.SystemHideCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -71,11 +73,11 @@ class VaultViewModel(
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppInfo>> = _installedApps.asStateFlow()
 
-    private val _systemHideCapabilities = MutableStateFlow(vaultRepo.appHideManager.getCapabilities())
-    val systemHideCapabilities: StateFlow<SystemHideCapabilities> = _systemHideCapabilities.asStateFlow()
+    private val _devicePrivacyReport = MutableStateFlow(vaultRepo.appHideManager.getDevicePrivacyReport())
+    val devicePrivacyReport: StateFlow<DevicePrivacyReport> = _devicePrivacyReport.asStateFlow()
 
-    private val _hiddenStatusMap = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val hiddenStatusMap: StateFlow<Map<String, Boolean>> = _hiddenStatusMap.asStateFlow()
+    private val _verificationMap = MutableStateFlow<Map<Long, AppVerificationResult>>(emptyMap())
+    val verificationMap: StateFlow<Map<Long, AppVerificationResult>> = _verificationMap.asStateFlow()
 
     init {
         syncAppsState()
@@ -253,9 +255,9 @@ class VaultViewModel(
 
     fun syncAppsState() {
         viewModelScope.launch {
-            val (caps, statusMap) = vaultRepo.syncSystemHiddenStates()
-            _systemHideCapabilities.value = caps
-            _hiddenStatusMap.value = statusMap
+            val (report, statusMap) = vaultRepo.syncSystemHiddenStates()
+            _devicePrivacyReport.value = report
+            _verificationMap.value = statusMap
         }
     }
 
@@ -265,25 +267,56 @@ class VaultViewModel(
         }
     }
 
-    fun saveInstalledApp(packageName: String, displayName: String) {
+    fun saveInstalledApp(packageName: String, displayName: String, requestSystemHide: Boolean) {
         viewModelScope.launch {
-            val status = vaultRepo.saveInstalledApp(packageName, displayName, _selectedFolderId.value)
-            val (caps, statusMap) = vaultRepo.syncSystemHiddenStates()
-            _systemHideCapabilities.value = caps
-            _hiddenStatusMap.value = statusMap
+            val verification = vaultRepo.saveInstalledApp(
+                packageName = packageName,
+                displayName = displayName,
+                folderId = _selectedFolderId.value,
+                requestSystemHide = requestSystemHide
+            )
+            val (report, statusMap) = vaultRepo.syncSystemHiddenStates()
+            _devicePrivacyReport.value = report
+            _verificationMap.value = statusMap
             _installedApps.value = vaultRepo.getInstalledLaunchableApps()
-            _statusMessage.value = when (status) {
-                HideOperationStatus.HIDDEN_IN_SYSTEM -> "\"$displayName\" ocultada permanentemente del sistema"
-                HideOperationStatus.NOT_DEVICE_OWNER -> "\"$displayName\" guardada en bóveda (Android requiere Device Owner para ocultarla del menú)"
-                else -> "\"$displayName\" guardada en bóveda"
+            _statusMessage.value = when (verification.status) {
+                AppProtectionStatus.PROTEGIDA ->
+                    "\"$displayName\" oculta del inicio y verificada como PROTEGIDA"
+                AppProtectionStatus.AGREGADA ->
+                    "\"$displayName\" registrada en Calculator (AGREGADA; sigue visible en el inicio)"
+                AppProtectionStatus.NO_OCULTA ->
+                    "\"$displayName\" sigue apareciendo en el inicio de Android (NO OCULTA)"
+                AppProtectionStatus.NO_COMPATIBLE ->
+                    "El dispositivo no permite ocultar \"$displayName\" desde esta app (NO COMPATIBLE; sigue en el inicio)"
             }
+        }
+    }
+
+    fun verifySingleApp(app: PrivateAppEntity) {
+        viewModelScope.launch {
+            val verification = vaultRepo.verifySingleApp(app)
+            _verificationMap.update { it + (app.id to verification) }
+            _devicePrivacyReport.value = vaultRepo.appHideManager.getDevicePrivacyReport()
+            _statusMessage.value = "${app.displayName}: ${verification.status.label} — ${verification.reason}"
+        }
+    }
+
+    fun updateAppHideMode(app: PrivateAppEntity, requestSystemHide: Boolean) {
+        viewModelScope.launch {
+            val verification = vaultRepo.updateAppHideMode(app, requestSystemHide)
+            _verificationMap.update { it + (app.id to verification) }
+            _devicePrivacyReport.value = vaultRepo.appHideManager.getDevicePrivacyReport()
+            _statusMessage.value = "${app.displayName}: ${verification.status.label}"
         }
     }
 
     fun saveWebApp(displayName: String, url: String) {
         viewModelScope.launch {
             vaultRepo.saveWebApp(displayName, url, _selectedFolderId.value)
-            _statusMessage.value = "Web App privada guardada (100% oculta del sistema)"
+            val (report, statusMap) = vaultRepo.syncSystemHiddenStates()
+            _devicePrivacyReport.value = report
+            _verificationMap.value = statusMap
+            _statusMessage.value = "Web App aislada guardada (PROTEGIDA dentro de la bóveda)"
         }
     }
 
@@ -295,16 +328,30 @@ class VaultViewModel(
         return launched
     }
 
+    fun openAndroidSecuritySettings() {
+        val ok = vaultRepo.appHideManager.openAndroidSecuritySettings()
+        if (!ok) {
+            _statusMessage.value = "Abre Ajustes → Seguridad y privacidad en tu teléfono"
+        }
+    }
+
+    fun openSamsungSecureFolderOrSettings() {
+        val ok = vaultRepo.appHideManager.openSamsungSecureFolderOrSettings()
+        if (!ok) {
+            _statusMessage.value = "Abre Ajustes → Seguridad y privacidad → Carpeta Segura en tu Samsung"
+        }
+    }
+
     fun deletePrivateApp(app: PrivateAppEntity) {
         viewModelScope.launch {
             val status = vaultRepo.deletePrivateApp(app)
-            val (caps, statusMap) = vaultRepo.syncSystemHiddenStates()
-            _systemHideCapabilities.value = caps
-            _hiddenStatusMap.value = statusMap
+            val (report, statusMap) = vaultRepo.syncSystemHiddenStates()
+            _devicePrivacyReport.value = report
+            _verificationMap.value = statusMap
             _statusMessage.value = if (status == HideOperationStatus.UNHIDDEN_IN_SYSTEM) {
-                "\"${app.displayName}\" restaurada en el sistema y quitada de la bóveda"
+                "\"${app.displayName}\" restaurada en el inicio de Android y quitada de la bóveda"
             } else {
-                "\"${app.displayName}\" quitada de la bóveda"
+                "\"${app.displayName}\" quitada del registro de la bóveda"
             }
         }
     }

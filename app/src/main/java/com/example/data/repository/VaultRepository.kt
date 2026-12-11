@@ -15,8 +15,10 @@ import com.example.data.local.VaultFolderEntity
 import com.example.data.local.VaultItemEntity
 import com.example.data.local.VaultMediaType
 import com.example.security.AppHideManager
+import com.example.security.AppProtectionStatus
+import com.example.security.AppVerificationResult
+import com.example.security.DevicePrivacyReport
 import com.example.security.HideOperationStatus
-import com.example.security.SystemHideCapabilities
 import com.example.security.VaultCryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -232,10 +234,20 @@ class VaultRepository(
     suspend fun saveInstalledApp(
         packageName: String,
         displayName: String,
-        folderId: Long?
-    ): HideOperationStatus = withContext(Dispatchers.IO) {
-        val existing = appDao.getByPackageName(packageName)
+        folderId: Long?,
+        requestSystemHide: Boolean = true
+    ): AppVerificationResult = withContext(Dispatchers.IO) {
         val cleanName = displayName.trim().ifEmpty { packageName }
+        if (requestSystemHide && appHideManager.canHideSystemApps()) {
+            appHideManager.hideAppInSystem(packageName)
+        }
+        val verification = appHideManager.verifyApp(
+            packageName = packageName,
+            isWebApp = false,
+            shouldHideInSystem = requestSystemHide
+        )
+
+        val existing = appDao.getByPackageName(packageName)
         if (existing == null) {
             appDao.insert(
                 PrivateAppEntity(
@@ -244,7 +256,9 @@ class VaultRepository(
                     displayName = cleanName,
                     isWebApp = false,
                     webUrl = "",
-                    shouldHideInSystem = true
+                    shouldHideInSystem = requestSystemHide,
+                    lastVerifiedStatus = verification.status.name,
+                    lastVerifiedAt = verification.checkedAt
                 )
             )
         } else {
@@ -252,15 +266,18 @@ class VaultRepository(
                 existing.copy(
                     folderId = folderId ?: existing.folderId,
                     displayName = cleanName,
-                    shouldHideInSystem = true
+                    shouldHideInSystem = requestSystemHide,
+                    lastVerifiedStatus = verification.status.name,
+                    lastVerifiedAt = verification.checkedAt
                 )
             )
         }
-        appHideManager.hideAppInSystem(packageName)
+        verification
     }
 
     suspend fun saveWebApp(displayName: String, url: String, folderId: Long?) = withContext(Dispatchers.IO) {
         val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+        val now = System.currentTimeMillis()
         appDao.insert(
             PrivateAppEntity(
                 folderId = folderId,
@@ -268,9 +285,53 @@ class VaultRepository(
                 displayName = displayName.trim().ifEmpty { normalized },
                 isWebApp = true,
                 webUrl = normalized,
-                shouldHideInSystem = false
+                shouldHideInSystem = false,
+                lastVerifiedStatus = AppProtectionStatus.PROTEGIDA.name,
+                lastVerifiedAt = now
             )
         )
+    }
+
+    suspend fun updateAppHideMode(
+        app: PrivateAppEntity,
+        requestSystemHide: Boolean
+    ): AppVerificationResult = withContext(Dispatchers.IO) {
+        if (!app.isWebApp && appHideManager.canHideSystemApps()) {
+            if (requestSystemHide) {
+                appHideManager.hideAppInSystem(app.packageName)
+            } else {
+                appHideManager.unhideAppInSystem(app.packageName)
+            }
+        }
+        val verification = appHideManager.verifyApp(
+            packageName = app.packageName,
+            isWebApp = app.isWebApp,
+            shouldHideInSystem = requestSystemHide
+        )
+        appDao.updateHideIntentAndStatus(
+            id = app.id,
+            shouldHide = requestSystemHide,
+            status = verification.status.name,
+            checkedAt = verification.checkedAt
+        )
+        verification
+    }
+
+    suspend fun verifySingleApp(app: PrivateAppEntity): AppVerificationResult = withContext(Dispatchers.IO) {
+        if (!app.isWebApp && app.shouldHideInSystem && appHideManager.canHideSystemApps()) {
+            appHideManager.hideAppInSystem(app.packageName)
+        }
+        val verification = appHideManager.verifyApp(
+            packageName = app.packageName,
+            isWebApp = app.isWebApp,
+            shouldHideInSystem = app.shouldHideInSystem
+        )
+        appDao.updateVerificationStatus(
+            id = app.id,
+            status = verification.status.name,
+            checkedAt = verification.checkedAt
+        )
+        verification
     }
 
     suspend fun deletePrivateApp(app: PrivateAppEntity): HideOperationStatus = withContext(Dispatchers.IO) {
@@ -283,20 +344,33 @@ class VaultRepository(
         status
     }
 
-    suspend fun syncSystemHiddenStates(): Pair<SystemHideCapabilities, Map<String, Boolean>> = withContext(Dispatchers.IO) {
-        appHideManager.rehideTemporarilyUnhiddenApp()
-        val caps = appHideManager.getCapabilities()
-        val apps = appDao.getAllPrivateAppsOnce()
-        val statusMap = mutableMapOf<String, Boolean>()
+    suspend fun syncSystemHiddenStates(): Pair<DevicePrivacyReport, Map<Long, AppVerificationResult>> =
+        withContext(Dispatchers.IO) {
+            appHideManager.rehideTemporarilyUnhiddenApp()
+            val report = appHideManager.getDevicePrivacyReport()
+            val apps = appDao.getAllPrivateAppsOnce()
+            val statusMap = mutableMapOf<Long, AppVerificationResult>()
 
-        apps.filter { !it.isWebApp }.forEach { app ->
-            if (caps.canHideSystemApps && app.shouldHideInSystem) {
-                appHideManager.hideAppInSystem(app.packageName)
+            apps.forEach { app ->
+                if (!app.isWebApp && report.canHideInstalledAppsFromCalculator && app.shouldHideInSystem) {
+                    appHideManager.hideAppInSystem(app.packageName)
+                }
+                val verification = appHideManager.verifyApp(
+                    packageName = app.packageName,
+                    isWebApp = app.isWebApp,
+                    shouldHideInSystem = app.shouldHideInSystem
+                )
+                statusMap[app.id] = verification
+                if (app.lastVerifiedStatus != verification.status.name || app.lastVerifiedAt == 0L) {
+                    appDao.updateVerificationStatus(
+                        id = app.id,
+                        status = verification.status.name,
+                        checkedAt = verification.checkedAt
+                    )
+                }
             }
-            statusMap[app.packageName] = appHideManager.isPackageHiddenInSystem(app.packageName)
+            report to statusMap
         }
-        caps to statusMap
-    }
 
     suspend fun moveItemToFolder(itemId: Long, folderId: Long?) = withContext(Dispatchers.IO) {
         itemDao.moveToFolder(itemId, folderId)
