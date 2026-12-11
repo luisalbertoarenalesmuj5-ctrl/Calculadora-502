@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
@@ -83,6 +84,9 @@ enum class VaultTab(val label: String, val icon: ImageVector) {
 @Composable
 fun VaultHomeScreen(
     viewModel: VaultViewModel,
+    securityPrefs: com.example.security.SecurityPrefsManager,
+    biometricEnabled: Boolean,
+    onOpenPersonalizationSecurity: (Long?) -> Unit,
     onOpenSettings: () -> Unit,
     onLockAndExit: () -> Unit
 ) {
@@ -202,6 +206,16 @@ fun VaultHomeScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
+                                        onClick = { onOpenPersonalizationSecurity(null) },
+                                        modifier = Modifier.testTag("vault_personalization_security_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Palette,
+                                            contentDescription = "Personalización y Seguridad",
+                                            tint = brand.primary
+                                        )
+                                    }
+                                    IconButton(
                                         onClick = { showManageFoldersDialog = true },
                                         modifier = Modifier.testTag("vault_folders_button")
                                     ) {
@@ -255,6 +269,9 @@ fun VaultHomeScreen(
                             )
                             VaultTab.APPS -> AppsTab(
                                 viewModel = viewModel,
+                                securityPrefs = securityPrefs,
+                                biometricEnabled = biometricEnabled,
+                                onCustomizeApp = { app -> onOpenPersonalizationSecurity(app.id) },
                                 onRequestCreateFolder = { showCreateFolderDialog = true }
                             )
                             VaultTab.BROWSER -> PrivateBrowserTab()

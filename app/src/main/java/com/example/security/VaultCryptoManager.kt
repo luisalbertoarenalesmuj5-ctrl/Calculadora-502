@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-class VaultCryptoManager {
+open class VaultCryptoManager {
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -34,7 +34,7 @@ class VaultCryptoManager {
 
     private val secureRandom = SecureRandom()
 
-    private fun getOrCreateMasterKey(): SecretKey {
+    protected open fun getOrCreateMasterKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
         val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
         if (existingKey != null) return existingKey

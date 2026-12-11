@@ -267,7 +267,12 @@ class VaultViewModel(
         }
     }
 
-    fun saveInstalledApp(packageName: String, displayName: String, requestSystemHide: Boolean) {
+    fun saveInstalledApp(
+        packageName: String,
+        displayName: String,
+        requestSystemHide: Boolean,
+        onSaved: (Long) -> Unit = {}
+    ) {
         viewModelScope.launch {
             val verification = vaultRepo.saveInstalledApp(
                 packageName = packageName,
@@ -275,6 +280,7 @@ class VaultViewModel(
                 folderId = _selectedFolderId.value,
                 requestSystemHide = requestSystemHide
             )
+            val savedId = vaultRepo.getPrivateAppByPackageName(packageName)?.id ?: -1L
             val (report, statusMap) = vaultRepo.syncSystemHiddenStates()
             _devicePrivacyReport.value = report
             _verificationMap.value = statusMap
@@ -289,6 +295,7 @@ class VaultViewModel(
                 AppProtectionStatus.NO_COMPATIBLE ->
                     "El dispositivo no permite ocultar \"$displayName\" desde esta app (NO COMPATIBLE; sigue en el inicio)"
             }
+            if (savedId > 0L) onSaved(savedId)
         }
     }
 
@@ -310,14 +317,45 @@ class VaultViewModel(
         }
     }
 
-    fun saveWebApp(displayName: String, url: String) {
+    fun saveWebApp(displayName: String, url: String, onSaved: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            vaultRepo.saveWebApp(displayName, url, _selectedFolderId.value)
+            val savedId = vaultRepo.saveWebApp(displayName, url, _selectedFolderId.value)
             val (report, statusMap) = vaultRepo.syncSystemHiddenStates()
             _devicePrivacyReport.value = report
             _verificationMap.value = statusMap
             _statusMessage.value = "Web App aislada guardada (PROTEGIDA dentro de la bóveda)"
+            if (savedId > 0L) onSaved(savedId)
         }
+    }
+
+    fun customizePrivateApp(
+        appId: Long,
+        displayName: String,
+        customIconKey: String,
+        isPasswordLocked: Boolean,
+        newPassword: String?,
+        clearCustomPassword: Boolean,
+        onComplete: (PrivateAppEntity?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val updated = vaultRepo.customizePrivateApp(
+                appId = appId,
+                displayName = displayName,
+                customIconKey = customIconKey,
+                isPasswordLocked = isPasswordLocked,
+                newPassword = newPassword,
+                clearCustomPassword = clearCustomPassword
+            )
+            onComplete(updated)
+        }
+    }
+
+    fun verifyPrivateAppPassword(app: PrivateAppEntity, candidatePassword: String): Boolean {
+        return vaultRepo.verifyPrivateAppPassword(app, candidatePassword)
+    }
+
+    suspend fun getPrivateAppById(appId: Long): PrivateAppEntity? {
+        return vaultRepo.getPrivateAppById(appId)
     }
 
     fun launchInstalledPrivateApp(app: PrivateAppEntity): Boolean {
@@ -540,6 +578,18 @@ class VaultViewModel(
 
     fun setHideVaultIcon(hidden: Boolean) {
         viewModelScope.launch { prefsRepo.setHideVaultIcon(hidden) }
+    }
+
+    fun setLauncherIconConfig(presetName: String, customLabel: String) {
+        viewModelScope.launch { prefsRepo.setLauncherIconConfig(presetName, customLabel) }
+    }
+
+    fun setAppLaunchLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAppLaunchLockEnabled(enabled) }
+    }
+
+    fun setInactivityTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch { prefsRepo.setInactivityTimeoutSeconds(seconds) }
     }
 
     override fun onCleared() {

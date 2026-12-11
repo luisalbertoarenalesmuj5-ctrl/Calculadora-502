@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
@@ -70,12 +71,16 @@ import com.example.data.local.PrivateAppEntity
 import com.example.security.AppProtectionStatus
 import com.example.security.AppVerificationResult
 import com.example.security.DevicePrivacyReport
+import com.example.security.SecurityPrefsManager
 import com.example.ui.theme.AppColors
 import com.example.ui.theme.LocalBrandPalette
 
 @Composable
 fun AppsTab(
     viewModel: VaultViewModel,
+    securityPrefs: SecurityPrefsManager,
+    biometricEnabled: Boolean,
+    onCustomizeApp: (PrivateAppEntity) -> Unit,
     onRequestCreateFolder: () -> Unit
 ) {
     val context = LocalContext.current
@@ -95,6 +100,24 @@ fun AppsTab(
     var showPrivacyGuideDialog by remember { mutableStateOf(false) }
     var activeWebApp by remember { mutableStateOf<PrivateAppEntity?>(null) }
     var selectedAppForOptions by remember { mutableStateOf<PrivateAppEntity?>(null) }
+    var pendingUnlockApp by remember { mutableStateOf<PrivateAppEntity?>(null) }
+
+    fun launchOrOpenApp(app: PrivateAppEntity) {
+        if (app.isWebApp) {
+            activeWebApp = app
+        } else {
+            val ok = viewModel.launchInstalledPrivateApp(app)
+            if (!ok) selectedAppForOptions = app
+        }
+    }
+
+    fun requestOpenApp(app: PrivateAppEntity) {
+        if (app.isPasswordLocked) {
+            pendingUnlockApp = app
+        } else {
+            launchOrOpenApp(app)
+        }
+    }
 
     val filteredApps = remember(savedApps, selectedFolderId) {
         if (selectedFolderId == null) savedApps else savedApps.filter { it.folderId == selectedFolderId }
@@ -190,14 +213,7 @@ fun AppsTab(
                             app = app,
                             status = safeStatus,
                             verification = verification,
-                            onLaunch = {
-                                if (app.isWebApp) {
-                                    activeWebApp = app
-                                } else {
-                                    val ok = viewModel.launchInstalledPrivateApp(app)
-                                    if (!ok) selectedAppForOptions = app
-                                }
-                            },
+                            onLaunch = { requestOpenApp(app) },
                             onOptions = { selectedAppForOptions = app }
                         )
                     }
@@ -225,12 +241,34 @@ fun AppsTab(
         AddPrivateAppDialog(
             installedApps = installedApps,
             report = privacyReport,
-            onAddInstalled = { info, alias, requestHide ->
-                viewModel.saveInstalledApp(info.packageName, alias, requestHide)
+            onAddInstalled = { info, alias, requestHide, initialPassword ->
+                viewModel.saveInstalledApp(info.packageName, alias, requestHide) { newId ->
+                    if (!initialPassword.isNullOrBlank()) {
+                        viewModel.customizePrivateApp(
+                            appId = newId,
+                            displayName = alias.ifBlank { info.label },
+                            customIconKey = "",
+                            isPasswordLocked = true,
+                            newPassword = initialPassword,
+                            clearCustomPassword = false
+                        )
+                    }
+                }
                 showAddDialog = false
             },
-            onAddWebApp = { name, url ->
-                viewModel.saveWebApp(name, url)
+            onAddWebApp = { name, url, initialPassword ->
+                viewModel.saveWebApp(name, url) { newId ->
+                    if (!initialPassword.isNullOrBlank()) {
+                        viewModel.customizePrivateApp(
+                            appId = newId,
+                            displayName = name,
+                            customIconKey = "",
+                            isPasswordLocked = true,
+                            newPassword = initialPassword,
+                            clearCustomPassword = false
+                        )
+                    }
+                }
                 showAddDialog = false
             },
             onOpenPrivacyGuide = {
@@ -259,13 +297,12 @@ fun AppsTab(
             report = privacyReport,
             onVerifyNow = { viewModel.verifySingleApp(latestApp) },
             onLaunchApp = {
-                if (latestApp.isWebApp) {
-                    activeWebApp = latestApp
-                    selectedAppForOptions = null
-                } else {
-                    viewModel.launchInstalledPrivateApp(latestApp)
-                    selectedAppForOptions = null
-                }
+                selectedAppForOptions = null
+                requestOpenApp(latestApp)
+            },
+            onCustomizeIconAndPassword = {
+                selectedAppForOptions = null
+                onCustomizeApp(latestApp)
             },
             onToggleHideMode = { requestHide ->
                 viewModel.updateAppHideMode(latestApp, requestHide)
@@ -286,6 +323,20 @@ fun AppsTab(
                 selectedAppForOptions = null
             },
             onDismiss = { selectedAppForOptions = null }
+        )
+    }
+
+    pendingUnlockApp?.let { lockedApp ->
+        AppUnlockPromptDialog(
+            app = lockedApp,
+            securityPrefs = securityPrefs,
+            biometricEnabled = biometricEnabled,
+            onVerifyAppPassword = { target, pwd -> viewModel.verifyPrivateAppPassword(target, pwd) },
+            onUnlocked = {
+                pendingUnlockApp = null
+                launchOrOpenApp(lockedApp)
+            },
+            onDismiss = { pendingUnlockApp = null }
         )
     }
 
@@ -424,14 +475,7 @@ private fun PrivateAppTile(
     onLaunch: () -> Unit,
     onOptions: () -> Unit
 ) {
-    val context = LocalContext.current
     val brand = LocalBrandPalette.current
-    val iconBitmap = remember(app.packageName, app.isWebApp) {
-        if (app.isWebApp) null
-        else runCatching {
-            drawableToBitmap(context.packageManager.getApplicationIcon(app.packageName))
-        }.getOrNull()
-    }
     val accent = statusColorFor(status)
 
     Surface(
@@ -444,6 +488,25 @@ private fun PrivateAppTile(
             .testTag("private_app_tile_${app.id}")
     ) {
         Box(modifier = Modifier.padding(10.dp)) {
+            if (app.isPasswordLocked) {
+                Surface(
+                    color = brand.primary.copy(alpha = 0.22f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(24.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = "Protegida con contraseña",
+                            tint = brand.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+
             IconButton(
                 onClick = onOptions,
                 modifier = Modifier
@@ -465,30 +528,12 @@ private fun PrivateAppTile(
                     .fillMaxWidth()
                     .padding(top = 6.dp)
             ) {
-                if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap.asImageBitmap(),
-                        contentDescription = app.displayName,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(brand.equalsStart, brand.equalsEnd))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (app.isWebApp) Icons.Default.Language else Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = app.displayName,
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
+                AppIconVisual(
+                    customIconKey = app.customIconKey,
+                    fallbackPackageName = if (app.isWebApp) null else app.packageName,
+                    isWebApp = app.isWebApp,
+                    sizeDp = 46
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = app.displayName,

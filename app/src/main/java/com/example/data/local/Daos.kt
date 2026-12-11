@@ -93,6 +93,9 @@ interface PrivateAppDao {
     @Query("SELECT * FROM private_apps ORDER BY displayName ASC")
     suspend fun getAllPrivateAppsOnce(): List<PrivateAppEntity>
 
+    @Query("SELECT * FROM private_apps WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): PrivateAppEntity?
+
     @Query("SELECT * FROM private_apps WHERE packageName = :packageName LIMIT 1")
     suspend fun getByPackageName(packageName: String): PrivateAppEntity?
 
@@ -107,6 +110,26 @@ interface PrivateAppDao {
 
     @Query("UPDATE private_apps SET shouldHideInSystem = :shouldHide, lastVerifiedStatus = :status, lastVerifiedAt = :checkedAt WHERE id = :id")
     suspend fun updateHideIntentAndStatus(id: Long, shouldHide: Boolean, status: String, checkedAt: Long)
+
+    @Query(
+        """
+        UPDATE private_apps
+        SET displayName = :displayName,
+            customIconKey = :customIconKey,
+            isPasswordLocked = :isPasswordLocked,
+            passwordSalt = :passwordSalt,
+            passwordHash = :passwordHash
+        WHERE id = :id
+        """
+    )
+    suspend fun updateCustomization(
+        id: Long,
+        displayName: String,
+        customIconKey: String,
+        isPasswordLocked: Boolean,
+        passwordSalt: String,
+        passwordHash: String
+    )
 
     @Query("UPDATE private_apps SET folderId = NULL WHERE folderId = :folderId")
     suspend fun clearFolderReference(folderId: Long)

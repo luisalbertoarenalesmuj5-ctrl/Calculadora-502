@@ -63,5 +63,9 @@ data class PrivateAppEntity(
     val shouldHideInSystem: Boolean = true,
     val lastVerifiedStatus: String = "AGREGADA",
     val lastVerifiedAt: Long = 0L,
+    val customIconKey: String = "",
+    val isPasswordLocked: Boolean = false,
+    val passwordSalt: String = "",
+    val passwordHash: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

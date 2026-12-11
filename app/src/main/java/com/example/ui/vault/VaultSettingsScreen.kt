@@ -99,6 +99,7 @@ fun VaultSettingsScreen(
     viewModel: VaultViewModel,
     securityPrefs: SecurityPrefsManager,
     userPrefs: UserPreferences,
+    onOpenPersonalizationSecurity: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -183,6 +184,46 @@ fun VaultSettingsScreen(
                 modifier = Modifier.widthIn(max = 680.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Featured Navigation Card: Personalización y Seguridad (Icono + Contraseña)
+                Surface(
+                    onClick = onOpenPersonalizationSecurity,
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF141024),
+                    border = BorderStroke(1.2.dp, brand.primary.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_personalization_security_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(brand.equalsStart, brand.equalsEnd))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Security, contentDescription = null, tint = Color.White)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Personalización y Seguridad de Apps",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Cambiar icono y nombre personalizado de tus apps y ponerles contraseña individual",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFC4B5FD)
+                            )
+                        }
+                    }
+                }
+
                 // 1. PERSONALIZACIÓN
                 SettingsSectionCard(
                     title = "Personalización visual",
@@ -692,22 +733,43 @@ private fun ChangePasswordDialog(
     onDismiss: () -> Unit
 ) {
     var pwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Contraseña maestra") },
+        title = { Text("Contraseña de seguridad") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ingresa una nueva contraseña maestra o déjala vacía para deshabilitarla.")
+                Text("Ingresa y confirma una contraseña personal o deja ambos campos vacíos para deshabilitarla.")
                 OutlinedTextField(
                     value = pwd,
-                    onValueChange = { pwd = it },
+                    onValueChange = { pwd = it; error = null },
                     label = { Text("Nueva contraseña") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
                 )
+                OutlinedTextField(
+                    value = confirmPwd,
+                    onValueChange = { confirmPwd = it; error = null },
+                    label = { Text("Confirmar contraseña") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                error?.let {
+                    Text(it, color = AppColors.DangerRed, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(pwd) }) { Text("Guardar") } },
+        confirmButton = {
+            Button(onClick = {
+                when {
+                    pwd.isNotEmpty() && pwd.length < 4 -> error = "Usa al menos 4 caracteres"
+                    pwd != confirmPwd -> error = "Las contraseñas no coinciden"
+                    else -> onConfirm(pwd)
+                }
+            }) { Text("Guardar") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }

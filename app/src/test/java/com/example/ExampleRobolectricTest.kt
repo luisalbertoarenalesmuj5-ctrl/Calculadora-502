@@ -9,8 +9,13 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.PrivateAppEntity
+import com.example.security.AppAliasIconManager
 import com.example.security.AppHideManager
 import com.example.security.AppProtectionStatus
+import com.example.security.IconApplyResult
+import com.example.security.LauncherIconPreset
+import com.example.security.SecurityPrefsManager
+import com.example.security.VaultCryptoManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +25,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -74,5 +82,85 @@ class ExampleRobolectricTest {
     assertEquals(AppProtectionStatus.NO_COMPATIBLE.name, stored.lastVerifiedStatus)
     assertEquals(123456L, stored.lastVerifiedAt)
     dao.deleteById(id)
+  }
+
+  @Test
+  fun `official activity aliases switch calculator icon without affecting other apps`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val iconManager = AppAliasIconManager(context)
+
+    assertTrue(iconManager.areActivityAliasesAvailable())
+    assertEquals(LauncherIconPreset.CALCULATOR, iconManager.getCurrentlyActiveAlias())
+
+    val calendarResult = iconManager.applyOfficialAlias(LauncherIconPreset.CALENDAR)
+    assertTrue(calendarResult is IconApplyResult.AliasApplied)
+    assertEquals(LauncherIconPreset.CALENDAR, iconManager.getCurrentlyActiveAlias())
+
+    val notesResult = iconManager.applyOfficialAlias(LauncherIconPreset.NOTES)
+    assertTrue(notesResult is IconApplyResult.AliasApplied)
+    assertEquals(LauncherIconPreset.NOTES, iconManager.getCurrentlyActiveAlias())
+
+    // Restore default Calculator alias
+    iconManager.applyOfficialAlias(LauncherIconPreset.CALCULATOR)
+    assertEquals(LauncherIconPreset.CALCULATOR, iconManager.getCurrentlyActiveAlias())
+  }
+
+  @Test
+  fun `personal password is hashed and encrypted without plaintext storage`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val testKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    val testCrypto = object : VaultCryptoManager() {
+      override fun getOrCreateMasterKey(): SecretKey = testKey
+    }
+    val securityPrefs = SecurityPrefsManager(context, testCrypto)
+    val secret = "MiClaveSecreta#2026"
+
+    securityPrefs.setupOrUpdatePersonalPassword(
+      newPassword = secret,
+      recoveryQuestion = "Ciudad favorita",
+      recoveryAnswer = "Madrid"
+    )
+
+    assertTrue(securityPrefs.verifyPassword(secret))
+    assertFalse(securityPrefs.verifyPassword("clave_incorrecta"))
+    assertTrue(securityPrefs.verifyRecoveryAnswer("madrid"))
+
+    val storedFile = File(context.filesDir, "vault_security_cfg.enc")
+    assertTrue(storedFile.exists())
+    val rawContent = storedFile.readText(Charsets.UTF_8)
+    assertFalse(rawContent.contains(secret))
+    assertFalse(rawContent.contains("Madrid"))
+  }
+
+  @Test
+  fun `per-app custom icon and password hash persist without plaintext storage`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = AppDatabase.getInstance(context)
+    val testKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    val testCrypto = object : VaultCryptoManager() {
+      override fun getOrCreateMasterKey(): SecretKey = testKey
+    }
+    val repo = com.example.data.repository.VaultRepository(context, db, testCrypto)
+    val appId = repo.saveWebApp("Instagram", "https://instagram.com", folderId = null)
+    val appSecret = "AppClave#987"
+
+    val updated = repo.customizePrivateApp(
+      appId = appId,
+      displayName = "Notas Privadas",
+      customIconKey = AppAliasIconManager.presetToIconKey(LauncherIconPreset.NOTES),
+      isPasswordLocked = true,
+      newPassword = appSecret,
+      clearCustomPassword = false
+    )!!
+
+    assertEquals("Notas Privadas", updated.displayName)
+    assertEquals("PRESET:NOTES", updated.customIconKey)
+    assertTrue(updated.isPasswordLocked)
+    assertFalse(updated.passwordHash.contains(appSecret))
+    assertFalse(updated.passwordSalt.isBlank())
+    assertTrue(repo.verifyPrivateAppPassword(updated, appSecret))
+    assertFalse(repo.verifyPrivateAppPassword(updated, "incorrecta"))
+
+    db.privateAppDao().deleteById(appId)
   }
 }

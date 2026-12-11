@@ -192,6 +192,63 @@ class SecurityPrefsManager(
         )
     }
 
+    /**
+     * Creates or updates the personal password using salted PBKDF2-HMAC-SHA256 inside AES-256-GCM config.
+     * Never stores any password in plaintext. Returns a newly generated recovery code if recovery wasn't yet configured.
+     */
+    fun setupOrUpdatePersonalPassword(
+        newPassword: String,
+        recoveryQuestion: String? = null,
+        recoveryAnswer: String? = null
+    ): String? {
+        val pwdSalt = cryptoManager.generateSaltBase64()
+        val pwdHash = cryptoManager.hashSecret(newPassword, pwdSalt)
+
+        val shouldInitRecovery = !cachedConfig.isConfigured || cachedConfig.recoveryCodeHash.isEmpty()
+        var generatedCode: String? = null
+
+        val ansSalt: String
+        val ansHash: String
+        val finalQuestion: String
+        if (!recoveryQuestion.isNullOrBlank() && !recoveryAnswer.isNullOrBlank()) {
+            ansSalt = cryptoManager.generateSaltBase64()
+            ansHash = cryptoManager.hashSecret(recoveryAnswer.trim().lowercase(), ansSalt)
+            finalQuestion = recoveryQuestion.trim()
+        } else {
+            ansSalt = cachedConfig.recoveryAnswerSalt
+            ansHash = cachedConfig.recoveryAnswerHash
+            finalQuestion = cachedConfig.recoveryQuestion
+        }
+
+        val codeSalt: String
+        val codeHash: String
+        if (shouldInitRecovery) {
+            val code = cryptoManager.generateRecoveryCode()
+            generatedCode = code
+            codeSalt = cryptoManager.generateSaltBase64()
+            codeHash = cryptoManager.hashSecret(code.replace("-", ""), codeSalt)
+        } else {
+            codeSalt = cachedConfig.recoveryCodeSalt
+            codeHash = cachedConfig.recoveryCodeHash
+        }
+
+        saveConfig(
+            cachedConfig.copy(
+                isConfigured = true,
+                passwordSalt = pwdSalt,
+                passwordHash = pwdHash,
+                recoveryQuestion = finalQuestion,
+                recoveryAnswerSalt = ansSalt,
+                recoveryAnswerHash = ansHash,
+                recoveryCodeSalt = codeSalt,
+                recoveryCodeHash = codeHash,
+                failedAttempts = 0,
+                lockoutUntilMs = 0L
+            )
+        )
+        return generatedCode
+    }
+
     fun updateRecoveryQuestion(question: String, answer: String) {
         val ansSalt = cryptoManager.generateSaltBase64()
         val ansHash = cryptoManager.hashSecret(answer.trim().lowercase(), ansSalt)

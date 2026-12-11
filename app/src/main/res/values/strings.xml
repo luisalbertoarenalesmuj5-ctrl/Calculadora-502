@@ -1,5 +1,10 @@
 <resources>
     <string name="app_name">Calculator</string>
+    <string name="alias_label_calendar">Calendario</string>
+    <string name="alias_label_notes">Notas</string>
+    <string name="alias_label_music">Música</string>
+    <string name="alias_label_camera">Cámara</string>
+    <string name="alias_label_tools">Herramientas</string>
     <string name="device_admin_label">Administrador de privacidad Calculator</string>
     <string name="device_admin_description">Permite ocultar y restaurar aplicaciones privadas cuando el modo Propietario de Dispositivo está habilitado.</string>
 </resources>

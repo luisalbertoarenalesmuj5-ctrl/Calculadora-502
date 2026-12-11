@@ -73,6 +73,8 @@ data class BackupAppRecord(
     val displayName: String,
     val isWebApp: Boolean,
     val webUrl: String,
+    val customIconKey: String = "",
+    val isPasswordLocked: Boolean = false,
     val createdAt: Long
 )
 
@@ -231,6 +233,14 @@ class VaultRepository(
             .toList()
     }
 
+    suspend fun getPrivateAppById(id: Long): PrivateAppEntity? = withContext(Dispatchers.IO) {
+        appDao.getById(id)
+    }
+
+    suspend fun getPrivateAppByPackageName(packageName: String): PrivateAppEntity? = withContext(Dispatchers.IO) {
+        appDao.getByPackageName(packageName)
+    }
+
     suspend fun saveInstalledApp(
         packageName: String,
         displayName: String,
@@ -275,7 +285,7 @@ class VaultRepository(
         verification
     }
 
-    suspend fun saveWebApp(displayName: String, url: String, folderId: Long?) = withContext(Dispatchers.IO) {
+    suspend fun saveWebApp(displayName: String, url: String, folderId: Long?): Long = withContext(Dispatchers.IO) {
         val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
         val now = System.currentTimeMillis()
         appDao.insert(
@@ -290,6 +300,51 @@ class VaultRepository(
                 lastVerifiedAt = now
             )
         )
+    }
+
+    suspend fun customizePrivateApp(
+        appId: Long,
+        displayName: String,
+        customIconKey: String,
+        isPasswordLocked: Boolean,
+        newPassword: String?,
+        clearCustomPassword: Boolean
+    ): PrivateAppEntity? = withContext(Dispatchers.IO) {
+        val existing = appDao.getById(appId) ?: return@withContext null
+        val cleanName = displayName.trim().ifEmpty { existing.displayName }
+
+        val (finalSalt, finalHash) = when {
+            !isPasswordLocked -> "" to ""
+            !newPassword.isNullOrBlank() -> {
+                val salt = crypto.generateSaltBase64()
+                val hash = crypto.hashSecret(newPassword, salt)
+                salt to hash
+            }
+            clearCustomPassword -> "" to ""
+            else -> existing.passwordSalt to existing.passwordHash
+        }
+
+        if (existing.customIconKey != customIconKey && existing.customIconKey.startsWith("FILE:")) {
+            com.example.security.AppAliasIconManager(context).deleteCustomAppIconFile(existing.customIconKey)
+        }
+
+        appDao.updateCustomization(
+            id = appId,
+            displayName = cleanName,
+            customIconKey = customIconKey,
+            isPasswordLocked = isPasswordLocked,
+            passwordSalt = finalSalt,
+            passwordHash = finalHash
+        )
+        appDao.getById(appId)
+    }
+
+    fun verifyPrivateAppPassword(app: PrivateAppEntity, candidatePassword: String): Boolean {
+        if (app.passwordHash.isBlank() || app.passwordSalt.isBlank() || candidatePassword.isEmpty()) {
+            return false
+        }
+        val actual = crypto.hashSecret(candidatePassword, app.passwordSalt)
+        return crypto.constantTimeEquals(app.passwordHash, actual)
     }
 
     suspend fun updateAppHideMode(
@@ -339,6 +394,9 @@ class VaultRepository(
             appHideManager.unhideAppInSystem(app.packageName)
         } else {
             HideOperationStatus.NOT_DEVICE_OWNER
+        }
+        if (app.customIconKey.startsWith("FILE:")) {
+            com.example.security.AppAliasIconManager(context).deleteCustomAppIconFile(app.customIconKey)
         }
         appDao.deleteById(app.id)
         status
@@ -608,6 +666,8 @@ class VaultRepository(
                     displayName = it.displayName,
                     isWebApp = it.isWebApp,
                     webUrl = it.webUrl,
+                    customIconKey = it.customIconKey,
+                    isPasswordLocked = it.isPasswordLocked,
                     createdAt = it.createdAt
                 )
             }
@@ -729,6 +789,8 @@ class VaultRepository(
                         displayName = appRec.displayName,
                         isWebApp = appRec.isWebApp,
                         webUrl = appRec.webUrl,
+                        customIconKey = appRec.customIconKey,
+                        isPasswordLocked = appRec.isPasswordLocked,
                         createdAt = appRec.createdAt
                     )
                 )

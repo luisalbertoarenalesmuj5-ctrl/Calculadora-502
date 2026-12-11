@@ -456,6 +456,7 @@ fun AppDetailsAndVerificationDialog(
     report: DevicePrivacyReport,
     onVerifyNow: () -> Unit,
     onLaunchApp: () -> Unit,
+    onCustomizeIconAndPassword: () -> Unit,
     onToggleHideMode: (Boolean) -> Unit,
     onOpenAndroidAppSettings: () -> Unit,
     onOpenPrivacyGuide: () -> Unit,
@@ -577,6 +578,17 @@ fun AppDetailsAndVerificationDialog(
                     Text(if (app.isWebApp) "Abrir Web App aislada" else "Abrir aplicación")
                 }
 
+                OutlinedButton(
+                    onClick = onCustomizeIconAndPassword,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_customize_icon_password_button")
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Personalizar icono y contraseña 🔐")
+                }
+
                 if (!app.isWebApp) {
                     OutlinedButton(
                         onClick = { onToggleHideMode(!app.shouldHideInSystem) },
@@ -635,8 +647,8 @@ fun AppDetailsAndVerificationDialog(
 fun AddPrivateAppDialog(
     installedApps: List<InstalledAppInfo>,
     report: DevicePrivacyReport,
-    onAddInstalled: (InstalledAppInfo, String, Boolean) -> Unit,
-    onAddWebApp: (String, String) -> Unit,
+    onAddInstalled: (InstalledAppInfo, String, Boolean, String?) -> Unit,
+    onAddWebApp: (String, String, String?) -> Unit,
     onOpenPrivacyGuide: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -648,6 +660,7 @@ fun AddPrivateAppDialog(
 
     var webName by remember { mutableStateOf("") }
     var webUrl by remember { mutableStateOf("") }
+    var appPasswordInput by remember { mutableStateOf("") }
 
     val filteredInstalled = remember(installedApps, search) {
         if (search.isBlank()) installedApps
@@ -718,9 +731,20 @@ fun AddPrivateAppDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedTextField(
+                        value = appPasswordInput,
+                        onValueChange = { appPasswordInput = it },
+                        label = { Text("Contraseña para esta app (opcional, mín. 4)") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val passwordValid = appPasswordInput.isBlank() || appPasswordInput.length >= 4
                     Button(
-                        enabled = webName.isNotBlank() && webUrl.isNotBlank(),
-                        onClick = { onAddWebApp(webName, webUrl) },
+                        enabled = webName.isNotBlank() && webUrl.isNotBlank() && passwordValid,
+                        onClick = {
+                            onAddWebApp(webName, webUrl, appPasswordInput.takeIf { it.length >= 4 })
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Guardar Web App protegida")
@@ -770,29 +794,43 @@ fun AddPrivateAppDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedTextField(
+                            value = appPasswordInput,
+                            onValueChange = { appPasswordInput = it },
+                            label = { Text("Contraseña para esta app (opcional, mín. 4)") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         HorizontalDivider()
+                        val pwdReady = appPasswordInput.isBlank() || appPasswordInput.length >= 4
+                        val optPwd = appPasswordInput.takeIf { it.length >= 4 }
                         if (canHideInSystem) {
                             Button(
-                                onClick = { onAddInstalled(picked, aliasInput, true) },
+                                enabled = pwdReady,
+                                onClick = { onAddInstalled(picked, aliasInput, true, optPwd) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Ocultar en sistema y verificar")
                             }
                             OutlinedButton(
-                                onClick = { onAddInstalled(picked, aliasInput, false) },
+                                enabled = pwdReady,
+                                onClick = { onAddInstalled(picked, aliasInput, false, optPwd) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Solo registrar en bóveda (AGREGADA)")
                             }
                         } else {
                             Button(
-                                onClick = { onAddInstalled(picked, aliasInput, false) },
+                                enabled = pwdReady,
+                                onClick = { onAddInstalled(picked, aliasInput, false, optPwd) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Registrar solo en bóveda (AGREGADA)")
+                                Text("Registrar en bóveda (AGREGADA)")
                             }
                             OutlinedButton(
-                                onClick = { onAddInstalled(picked, aliasInput, true) },
+                                enabled = pwdReady,
+                                onClick = { onAddInstalled(picked, aliasInput, true, optPwd) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Comprobar compatibilidad de ocultación")

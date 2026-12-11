@@ -53,7 +53,11 @@ data class UserPreferences(
     val biometricEnabled: Boolean = false,
     val flagSecureEnabled: Boolean = false,
     val autoLockOnBackground: Boolean = true,
-    val hideVaultIcon: Boolean = false
+    val hideVaultIcon: Boolean = false,
+    val launcherIconPreset: String = "CALCULATOR",
+    val customLauncherLabel: String = "",
+    val appLaunchLockEnabled: Boolean = false,
+    val inactivityTimeoutSeconds: Int = 0
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -70,6 +74,10 @@ class PreferencesRepository(private val context: Context) {
         val FLAG_SECURE_ENABLED = booleanPreferencesKey("flag_secure_enabled")
         val AUTO_LOCK = booleanPreferencesKey("auto_lock_on_background")
         val HIDE_VAULT_ICON = booleanPreferencesKey("hide_vault_icon")
+        val LAUNCHER_ICON_PRESET = stringPreferencesKey("launcher_icon_preset")
+        val CUSTOM_LAUNCHER_LABEL = stringPreferencesKey("custom_launcher_label")
+        val APP_LAUNCH_LOCK = booleanPreferencesKey("app_launch_lock_enabled")
+        val INACTIVITY_TIMEOUT_SEC = intPreferencesKey("inactivity_timeout_seconds")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -89,7 +97,11 @@ class PreferencesRepository(private val context: Context) {
             biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
             flagSecureEnabled = prefs[Keys.FLAG_SECURE_ENABLED] ?: false,
             autoLockOnBackground = prefs[Keys.AUTO_LOCK] ?: true,
-            hideVaultIcon = prefs[Keys.HIDE_VAULT_ICON] ?: false
+            hideVaultIcon = prefs[Keys.HIDE_VAULT_ICON] ?: false,
+            launcherIconPreset = prefs[Keys.LAUNCHER_ICON_PRESET] ?: "CALCULATOR",
+            customLauncherLabel = prefs[Keys.CUSTOM_LAUNCHER_LABEL] ?: "",
+            appLaunchLockEnabled = prefs[Keys.APP_LAUNCH_LOCK] ?: false,
+            inactivityTimeoutSeconds = prefs[Keys.INACTIVITY_TIMEOUT_SEC] ?: 0
         )
     }
 
@@ -138,5 +150,20 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setHideVaultIcon(hidden: Boolean) {
         context.dataStore.edit { it[Keys.HIDE_VAULT_ICON] = hidden }
+    }
+
+    suspend fun setLauncherIconConfig(presetName: String, customLabel: String) {
+        context.dataStore.edit {
+            it[Keys.LAUNCHER_ICON_PRESET] = presetName
+            it[Keys.CUSTOM_LAUNCHER_LABEL] = customLabel.trim()
+        }
+    }
+
+    suspend fun setAppLaunchLockEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.APP_LAUNCH_LOCK] = enabled }
+    }
+
+    suspend fun setInactivityTimeoutSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.INACTIVITY_TIMEOUT_SEC] = seconds.coerceAtLeast(0) }
     }
 }

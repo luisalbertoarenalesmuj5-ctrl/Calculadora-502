@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#111827" android:pathData="M0,0h108v108h-108z" />
+    <!-- Wrench + Gear -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M73.5,27.5 C68.5,25.5 62.5,26.8 58.6,30.7 C55.2,34.1 53.9,39.1 55.1,43.6 L30.2,68.5 C27.8,70.9 27.8,74.8 30.2,77.2 C32.6,79.6 36.5,79.6 38.9,77.2 L63.8,52.3 C68.3,53.5 73.3,52.2 76.7,48.8 C80.6,44.9 81.9,38.9 79.9,33.9 L71.2,42.6 L64.8,36.2 Z" />
+    <path
+        android:fillColor="#6366F1"
+        android:pathData="M43,29 L48,29 L49,34 L54,36 L58,33 L61,36 L58,40 L60,45 L65,46 L65,51 L60,52 L58,57 L61,61 L58,64 L54,61 L49,63 L48,68 L43,68 L42,63 L37,61 L33,64 L30,61 L33,57 L31,52 L26,51 L26,46 L31,45 L33,40 L30,36 L33,33 L37,36 L42,34 Z M45.5,41 A7.5,7.5 0 1,0 45.5,56 A7.5,7.5 0 1,0 45.5,41 Z" />
+</vector>
