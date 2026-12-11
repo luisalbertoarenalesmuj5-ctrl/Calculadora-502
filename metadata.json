@@ -1,0 +1,6 @@
+{
+  "name": "Calculator",
+  "description": "Calculadora científica moderna con espacio privado cifrado para fotos, videos, notas, documentos, reproductor de música y navegador privado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
