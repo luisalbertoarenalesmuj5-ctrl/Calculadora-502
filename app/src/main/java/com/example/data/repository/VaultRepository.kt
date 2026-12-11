@@ -15,6 +15,7 @@ import com.example.data.local.VaultFolderEntity
 import com.example.data.local.VaultItemEntity
 import com.example.data.local.VaultMediaType
 import com.example.security.AppHideManager
+import com.example.security.AppLockerHelper
 import com.example.security.AppProtectionStatus
 import com.example.security.AppVerificationResult
 import com.example.security.DevicePrivacyReport
@@ -336,6 +337,7 @@ class VaultRepository(
             passwordSalt = finalSalt,
             passwordHash = finalHash
         )
+        AppLockerHelper.syncLockerServiceState(context)
         appDao.getById(appId)
     }
 
@@ -399,6 +401,7 @@ class VaultRepository(
             com.example.security.AppAliasIconManager(context).deleteCustomAppIconFile(app.customIconKey)
         }
         appDao.deleteById(app.id)
+        AppLockerHelper.syncLockerServiceState(context)
         status
     }
 
@@ -427,6 +430,7 @@ class VaultRepository(
                     )
                 }
             }
+            AppLockerHelper.syncLockerServiceState(context)
             report to statusMap
         }
 
@@ -799,6 +803,7 @@ class VaultRepository(
         } finally {
             extractedTempFiles.values.forEach { if (it.exists()) it.delete() }
         }
+        AppLockerHelper.syncLockerServiceState(context)
         restoredCount
     }
 

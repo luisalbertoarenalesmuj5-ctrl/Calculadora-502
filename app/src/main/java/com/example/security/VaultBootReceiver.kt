@@ -28,6 +28,7 @@ class VaultBootReceiver : BroadcastReceiver() {
                             hideManager.hideAppInSystem(app.packageName)
                         }
                 }
+                AppLockerHelper.syncLockerServiceState(context.applicationContext)
             } finally {
                 pendingResult.finish()
             }

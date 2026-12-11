@@ -163,4 +163,46 @@ class ExampleRobolectricTest {
 
     db.privateAppDao().deleteById(appId)
   }
+
+  @Test
+  fun `app locker state prompts for locked external apps and resets when leaving app`() {
+    val state = com.example.security.AppLockerState
+    state.clearAllUnlocked()
+
+    val ownPkg = "com.example"
+    val whatsapp = "com.whatsapp"
+    val locked = setOf(whatsapp)
+
+    assertFalse(
+      state.shouldPromptLockForForegroundPackage(
+        foregroundPkg = ownPkg,
+        ownPackageName = ownPkg,
+        lockedPackages = locked,
+        unlockedSet = emptySet()
+      )
+    )
+
+    assertTrue(
+      state.shouldPromptLockForForegroundPackage(
+        foregroundPkg = whatsapp,
+        ownPackageName = ownPkg,
+        lockedPackages = locked,
+        unlockedSet = emptySet()
+      )
+    )
+
+    state.markPackageUnlocked(whatsapp)
+    assertTrue(state.isPackageUnlocked(whatsapp))
+    assertFalse(
+      state.shouldPromptLockForForegroundPackage(
+        foregroundPkg = whatsapp,
+        ownPackageName = ownPkg,
+        lockedPackages = locked,
+        unlockedSet = setOf(whatsapp)
+      )
+    )
+
+    state.clearAllUnlockedExcept("com.android.launcher3")
+    assertFalse(state.isPackageUnlocked(whatsapp))
+  }
 }

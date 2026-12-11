@@ -1,9 +1,13 @@
 package com.example.ui.vault
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,6 +63,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,10 +89,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PrivateAppEntity
 import com.example.data.preferences.UserPreferences
 import com.example.security.AppAliasIconManager
+import com.example.security.AppLockerHelper
 import com.example.security.BiometricHelper
 import com.example.security.IconApplyResult
 import com.example.security.LauncherIconPreset
@@ -151,6 +160,38 @@ fun PerAppPersonalizationSection(
     var showAppPassword by remember { mutableStateOf(false) }
     var biometricEnabled by remember(userPrefs.biometricEnabled) {
         mutableStateOf(userPrefs.biometricEnabled)
+    }
+    var permissionWizardAppName by remember { mutableStateOf<String?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasUsageAccess by remember { mutableStateOf(AppLockerHelper.hasUsageStatsPermission(context)) }
+    var hasOverlayPerm by remember { mutableStateOf(AppLockerHelper.hasOverlayPermission(context)) }
+    var hasNotificationPerm by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPerm = granted
+        AppLockerHelper.syncLockerServiceState(context)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsageAccess = AppLockerHelper.hasUsageStatsPermission(context)
+                hasOverlayPerm = AppLockerHelper.hasOverlayPermission(context)
+                hasNotificationPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                AppLockerHelper.syncLockerServiceState(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val galleryPicker = rememberLauncherForActivityResult(
@@ -219,6 +260,7 @@ fun PerAppPersonalizationSection(
             confirmAppPassword = ""
             draftLocked = updated?.isPasswordLocked ?: effectiveLocked
             if (updated == null) return@customizePrivateApp
+            AppLockerHelper.syncLockerServiceState(context)
 
             if (createShortcutOnHome) {
                 val shortcutRes = iconManager.requestDisguisedAppShortcut(
@@ -239,14 +281,20 @@ fun PerAppPersonalizationSection(
                     }
                 }
             } else {
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (updated.isPasswordLocked) {
-                            "\"${updated.displayName}\" protegida con tu contraseña e icono personalizado."
-                        } else {
-                            "Cambios de \"${updated.displayName}\" guardados correctamente."
-                        }
-                    )
+                val missingSysPerms = !updated.isWebApp && updated.isPasswordLocked &&
+                    !AppLockerHelper.hasAllSystemLockPermissions(context)
+                if (missingSysPerms) {
+                    permissionWizardAppName = updated.displayName
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (updated.isPasswordLocked) {
+                                "\"${updated.displayName}\" protegida con tu contraseña e icono personalizado."
+                            } else {
+                                "Cambios de \"${updated.displayName}\" guardados correctamente."
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -801,6 +849,91 @@ fun PerAppPersonalizationSection(
                     }
                 }
 
+                if (!selectedApp.isWebApp && draftLocked) {
+                    HorizontalDivider(color = Color(0xFF2D2744))
+                    val allSysReady = hasUsageAccess && hasOverlayPerm
+                    Surface(
+                        color = if (allSysReady) AppColors.SuccessGreen.copy(alpha = 0.12f) else Color(0xFF191628),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            0.9.dp,
+                            if (allSysReady) AppColors.SuccessGreen.copy(alpha = 0.5f) else AppPurpleBorder.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("external_app_lock_permissions_card")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = "Bloqueo al abrir desde la pantalla principal",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (allSysReady) {
+                                    "Activo: Android pedirá contraseña también cuando abras ${selectedApp.displayName} desde el inicio o cajón de apps."
+                                } else {
+                                    "Para pedir contraseña incluso cuando abras ${selectedApp.displayName} desde fuera de Espacio Privado, concede estos permisos:"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (allSysReady) AppColors.SuccessGreen else Color(0xFFC4B5FD)
+                            )
+
+                            if (!hasUsageAccess) {
+                                OutlinedButton(
+                                    onClick = { AppLockerHelper.openUsageAccessSettings(context) },
+                                    border = BorderStroke(1.dp, AppPurpleBright),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_grant_usage_access")
+                                ) {
+                                    Text("1. Permitir Acceso de uso", color = Color.White)
+                                }
+                            } else {
+                                Text(
+                                    text = "✓ 1. Acceso de uso concedido",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppColors.SuccessGreen
+                                )
+                            }
+
+                            if (!hasOverlayPerm) {
+                                OutlinedButton(
+                                    onClick = { AppLockerHelper.openOverlaySettings(context) },
+                                    border = BorderStroke(1.dp, AppPurpleBright),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_grant_overlay")
+                                ) {
+                                    Text("2. Permitir Mostrar sobre otras apps", color = Color.White)
+                                }
+                            } else {
+                                Text(
+                                    text = "✓ 2. Mostrar sobre otras apps concedido",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppColors.SuccessGreen
+                                )
+                            }
+
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPerm) {
+                                OutlinedButton(
+                                    onClick = { notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                                    border = BorderStroke(1.dp, AppPurpleBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_grant_notifications")
+                                ) {
+                                    Text("3. Permitir Notificación de protección", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Button(
                     onClick = { persistAppChanges(createShortcutOnHome = false) },
                     colors = ButtonDefaults.buttonColors(
@@ -829,14 +962,19 @@ fun PerAppPersonalizationSection(
                 viewModel.saveInstalledApp(info.packageName, alias, requestHide) { newId ->
                     selectedAppId = newId
                     if (!initialPassword.isNullOrBlank()) {
+                        val label = alias.ifBlank { info.label }
                         viewModel.customizePrivateApp(
                             appId = newId,
-                            displayName = alias.ifBlank { info.label },
+                            displayName = label,
                             customIconKey = "",
                             isPasswordLocked = true,
                             newPassword = initialPassword,
                             clearCustomPassword = false
-                        )
+                        ) {
+                            if (!AppLockerHelper.hasAllSystemLockPermissions(context)) {
+                                permissionWizardAppName = label
+                            }
+                        }
                     }
                 }
                 showAddAppDialog = false
@@ -862,6 +1000,18 @@ fun PerAppPersonalizationSection(
                 onOpenPrivacyGuide()
             },
             onDismiss = { showAddAppDialog = false }
+        )
+    }
+
+    permissionWizardAppName?.let { targetAppName ->
+        SystemLockPermissionDialog(
+            appName = targetAppName,
+            onDismiss = {
+                permissionWizardAppName = null
+                hasUsageAccess = AppLockerHelper.hasUsageStatsPermission(context)
+                hasOverlayPerm = AppLockerHelper.hasOverlayPermission(context)
+                AppLockerHelper.syncLockerServiceState(context)
+            }
         )
     }
 }

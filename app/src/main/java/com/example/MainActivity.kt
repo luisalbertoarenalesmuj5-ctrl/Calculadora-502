@@ -48,6 +48,8 @@ import com.example.data.preferences.UserPreferences
 import com.example.data.repository.CalculatorRepository
 import com.example.data.repository.VaultRepository
 import com.example.security.AppAliasIconManager
+import com.example.security.AppLockerHelper
+import com.example.security.AppLockerState
 import com.example.security.SecurityPrefsManager
 import com.example.security.VaultCryptoManager
 import com.example.ui.calculator.CalculatorScreen
@@ -168,6 +170,7 @@ class MainActivity : FragmentActivity() {
                         Lifecycle.Event.ON_RESUME -> {
                             lastInteractionElapsedMs = SystemClock.elapsedRealtime()
                             vaultViewModel.syncAppsState()
+                            AppLockerHelper.syncLockerServiceState(appContext)
                         }
                         Lifecycle.Event.ON_STOP -> {
                             vaultViewModel.syncAppsState()
@@ -199,8 +202,12 @@ class MainActivity : FragmentActivity() {
                 if (app.isPasswordLocked) {
                     pendingShortcutTargetApp = app
                 } else {
-                    if (app.isWebApp) activeShortcutWebApp = app
-                    else vaultViewModel.launchInstalledPrivateApp(app)
+                    if (app.isWebApp) {
+                        activeShortcutWebApp = app
+                    } else {
+                        AppLockerState.markPackageUnlocked(app.packageName)
+                        vaultViewModel.launchInstalledPrivateApp(app)
+                    }
                 }
             }
 
@@ -319,6 +326,7 @@ class MainActivity : FragmentActivity() {
                             if (targetApp.isWebApp) {
                                 activeShortcutWebApp = targetApp
                             } else {
+                                AppLockerState.markPackageUnlocked(targetApp.packageName)
                                 vaultViewModel.launchInstalledPrivateApp(targetApp)
                             }
                         },
